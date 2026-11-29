@@ -42,6 +42,25 @@ class _HomeScreenState extends State<HomeScreen> {
   final GlobalKey<VaultTabState> _vaultKey = GlobalKey<VaultTabState>();
   final GlobalKey<EmployerAuditTabState> _employerAuditKey =
       GlobalKey<EmployerAuditTabState>();
+  final SigningRequestService _signingRequestService = SigningRequestService();
+  Stream<List<AppNotificationModel>>? _notifStream;
+  String? _notifStreamKey;
+
+  Stream<List<AppNotificationModel>> _getNotifStream(
+    String uid, {
+    required bool isStaff,
+  }) {
+    final key = '$uid|$isStaff';
+    if (_notifStream == null || _notifStreamKey != key) {
+      _notifStreamKey = key;
+      _notifStream = _signingRequestService
+          .streamNotifications(uid, isStaff: isStaff)
+          .handleError((Object error) {
+        debugPrint('[HomeScreen] Lỗi luồng thông báo: $error');
+      });
+    }
+    return _notifStream!;
+  }
 
   @override
   void didChangeDependencies() {
@@ -344,7 +363,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           if (user != null)
             StreamBuilder<List<AppNotificationModel>>(
-              stream: SigningRequestService().streamNotifications(user.uid),
+              stream: _getNotifStream(user.uid, isStaff: isStaff),
               builder: (context, snapshot) {
                 final unreadCount = (snapshot.data ?? const [])
                     .where((n) => !n.isRead)
