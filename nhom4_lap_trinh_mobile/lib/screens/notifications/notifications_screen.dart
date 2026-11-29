@@ -8,15 +8,38 @@ import '../../providers/auth_provider.dart';
 import '../../services/signing_request_service.dart';
 import '../../utils/verify_navigation_helper.dart';
 
-/// Màn hình Thông báo In-App (hiển thị kết quả ký số kèm mã Hash/TxHash hoặc thông báo gia hạn >24h).
-class NotificationsScreen extends StatelessWidget {
+/// Màn hình Thông báo In-App (hiển thị kết quả ký số kèm mã Hash/TxHash, thông báo gia hạn >24h hoặc yêu cầu ký mới cho Cán bộ).
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  final SigningRequestService _service = SigningRequestService();
+  Stream<List<AppNotificationModel>>? _stream;
+  String? _streamKey;
+  List<AppNotificationModel> _latestItems = const <AppNotificationModel>[];
+
+  Stream<List<AppNotificationModel>> _resolveStream(
+    String uid, {
+    required bool isStaff,
+  }) {
+    final key = '$uid|$isStaff';
+    if (_stream == null || _streamKey != key) {
+      _streamKey = key;
+      _stream = _service.streamNotifications(uid, isStaff: isStaff);
+    }
+    return _stream!;
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
     final uid = user?.uid ?? '';
-    final service = SigningRequestService();
+    final isStaff = user?.isStaff ?? false;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(
@@ -24,7 +47,14 @@ class NotificationsScreen extends StatelessWidget {
         actions: [
           if (uid.isNotEmpty)
             TextButton.icon(
-              onPressed: () => service.markAllNotificationsRead(uid),
+              onPressed: () => _service.markAllNotificationsRead(
+                uid,
+                staffNotifIds: _latestItems
+                    .map((e) => e.id)
+                    .where((id) =>
+                        id.startsWith(SigningRequestService.staffNotifIdPrefix))
+                    .toList(growable: false),
+              ),
               icon: const Icon(Icons.done_all, size: 18),
               label: const Text('Đọc tất cả'),
             ),
@@ -33,13 +63,46 @@ class NotificationsScreen extends StatelessWidget {
       body: uid.isEmpty
           ? const Center(child: Text('Vui lòng đăng nhập để xem thông báo.'))
           : StreamBuilder<List<AppNotificationModel>>(
-              stream: service.streamNotifications(uid),
+              stream: _resolveStream(uid, isStaff: isStaff),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting &&
                     !snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.error_outline,
+                            size: 48,
+                            color: Colors.redAccent,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Không tải được thông báo: ${snapshot.error}',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          ElevatedButton.icon(
+                            onPressed: () {
+                              setState(() {
+                                _streamKey = null;
+                              });
+                            },
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Thử lại'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
                 final items = snapshot.data ?? const <AppNotificationModel>[];
+                _latestItems = items;
                 if (items.isEmpty) {
                   return const Center(
                     child: Padding(
@@ -97,7 +160,7 @@ class NotificationsScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                         onTap: () {
                           if (!n.isRead) {
-                            service.markNotificationRead(uid, n.id);
+                            _service.markNotificationRead(uid, n.id);
                           }
                         },
                         child: Padding(
@@ -150,7 +213,9 @@ class NotificationsScreen extends StatelessWidget {
                                 Container(
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.04),
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.06)
+                                        : Colors.black.withValues(alpha: 0.04),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Column(
@@ -209,7 +274,7 @@ class NotificationsScreen extends StatelessWidget {
                                             TextButton.icon(
                                               onPressed: () {
                                                 if (!n.isRead) {
-                                                  service.markNotificationRead(
+                                                  _service.markNotificationRead(
                                                     uid,
                                                     n.id,
                                                   );

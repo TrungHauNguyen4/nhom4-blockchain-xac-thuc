@@ -164,10 +164,16 @@ class _SigningRequestsScreenState extends State<SigningRequestsScreen>
         );
       }
 
-      final txHash = (result['txHash'] ??
-              (result['existingRecord'] is Map
-                  ? (result['existingRecord'] as Map)['txHash']
-                  : null) ??
+      final dataMap = result['data'] is Map ? result['data'] as Map : null;
+      final existingMap = result['existingRecord'] is Map
+          ? result['existingRecord'] as Map
+          : null;
+      final txHash = (result['transactionHash'] ??
+              result['txHash'] ??
+              dataMap?['transactionHash'] ??
+              dataMap?['txHash'] ??
+              existingMap?['txHash'] ??
+              existingMap?['transactionHash'] ??
               '')
           .toString();
 

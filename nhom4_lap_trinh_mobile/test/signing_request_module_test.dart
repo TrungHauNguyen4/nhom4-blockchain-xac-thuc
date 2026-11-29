@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:nhom4_lap_trinh_mobile/models/signing_request_model.dart';
 import 'package:nhom4_lap_trinh_mobile/providers/auth_provider.dart';
@@ -10,6 +11,7 @@ import 'package:nhom4_lap_trinh_mobile/screens/notifications/notifications_scree
 import 'package:nhom4_lap_trinh_mobile/screens/requests/submit_signing_request_screen.dart';
 import 'package:nhom4_lap_trinh_mobile/services/api_service.dart';
 import 'package:nhom4_lap_trinh_mobile/services/folder_batch_validator.dart';
+import 'package:nhom4_lap_trinh_mobile/services/signing_request_service.dart';
 
 void main() {
   group('FolderBatchValidator', () {
@@ -120,6 +122,21 @@ void main() {
     expect(
       result.unsigned.map((e) => e.name),
       ['chua_ky_1.pdf', 'chua_ky_2.pdf'],
+    );
+  });
+
+  test('SigningRequestService lưu trạng thái đã đọc cho thông báo Cán bộ',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final service = SigningRequestService();
+    await service.markNotificationRead(
+      'staff_uid_1',
+      '${SigningRequestService.staffNotifIdPrefix}req_99',
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getStringList('staff_req_notifs_read_staff_uid_1'),
+      contains('${SigningRequestService.staffNotifIdPrefix}req_99'),
     );
   });
 }
